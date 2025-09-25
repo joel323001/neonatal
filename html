@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phototherapy Time Suggestion</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: #f7f9fc;
+            margin: 0;
+            padding: 0;
+        }
+        .container {
+            width: 100%;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 30px;
+            background-color: white;
+            border-radius: 15px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+            border: 1px solid #dee2e6;
+        }
+        h2 {
+            text-align: center;
+            color: #007BFF;
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 700;
+            color: #495057;
+        }
+        input[type="number"] {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 20px;
+            border: 1px solid #ced4da;
+            border-radius: 8px;
+            transition: border-color 0.3s;
+        }
+        input[type="number"]:focus {
+            border-color: #007BFF;
+            outline: none;
+        }
+        #upload-button {
+            padding: 12px;
+            background-color: #007BFF;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            width: 100%;
+            transition: background-color 0.3s;
+            font-size: 16px;
+            text-align: center;
+        }
+        #upload-button:hover {
+            background-color: #0056b3;
+        }
+        #uploaded-image {
+            display: block;
+            max-width: 100%;
+            max-height: 300px;
+            margin: 20px auto;
+            border-radius: 10px;
+            border: 2px solid #007BFF;
+        }
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #f8f9fa;
+            border-left: 5px solid #007BFF;
+            border-radius: 8px;
+        }
+        .reset-btn {
+            background-color: #28a745;
+            margin-top: 10px;
+        }
+        .reset-btn:hover {
+            background-color: #218838;
+        }
+        canvas {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Phototherapy Time Suggestion</h2>
+
+    <!-- Image Upload -->
+    <label for="image-upload">Upload Image or Take Photo of Baby's Skin:</label>
+    <input type="file" id="image-upload" accept="image/*" capture="environment" style="display:none;" />
+    <button id="upload-button">Upload Image / Take Photo</button>
+
+    <!-- Uploaded Image Display -->
+    <img id="uploaded-image" src="" alt="Uploaded Image" style="display:none;">
+
+    <!-- Age Input -->
+    <label for="age-input">Enter Age of Newborn (in days):</label>
+    <input type="number" id="age-input" placeholder="Enter age in days" min="0" />
+
+    <!-- Button -->
+    <button onclick="processImage()">Calculate Phototherapy Time</button>
+
+    <!-- Result Section -->
+    <div id="result" class="result" style="display:none;"></div>
+
+    <!-- Reset Button -->
+    <button class="reset-btn" style="display:none;" onclick="resetForm()">Upload Another Image</button>
+
+    <!-- Hidden Canvas to Analyze Image -->
+    <canvas id="canvas"></canvas>
+</div>
+
+<script>
+    document.getElementById('upload-button').addEventListener('click', function() {
+        document.getElementById('image-upload').click();
+    });
+
+    document.getElementById('image-upload').addEventListener('change', function(event) {
+        const fileInput = event.target;
+        const file = fileInput.files[0];
+
+        if (file) {
+            displayUploadedImage(file);  // Display the uploaded image
+            processImage();  // Process the image as soon as it's uploaded
+        }
+    });
+
+    // Function to display the uploaded image
+    function displayUploadedImage(file) {
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            const img = document.getElementById('uploaded-image');
+            img.src = event.target.result;
+            img.style.display = 'block'; // Show the uploaded image
+        }
+        reader.readAsDataURL(file);
+    }
+
+    // Function to process the uploaded image and estimate bilirubin levels
+    function processImage() {
+        const fileInput = document.getElementById('image-upload');
+        const age = document.getElementById('age-input').value;
+        const resultDiv = document.getElementById('result');
+        const resetBtn = document.querySelector('.reset-btn');
+
+        if (!age || age < 0 || !fileInput.files[0]) {
+            alert("Please upload an image and enter a valid age.");
+            return;
+        }
+
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const reader = new FileReader();
+
+        reader.onload = function(event) {
+            const img = new Image();
+            img.onload = function() {
+                // Resize canvas to the image size
+                canvas.width = img.width;
+                canvas.height = img.height;
+
+                // Draw the image on the canvas
+                ctx.drawImage(img, 0, 0);
+
+                // Get the pixel data from the canvas
+                const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const pixels = imageData.data;
+                let totalBrightness = 0;
+                let pixelCount = 0;
+
+                // Iterate through the pixel data and calculate the average brightness
+                for (let i = 0; i < pixels.length; i += 4) {
+                    const r = pixels[i];
+                    const g = pixels[i + 1];
+                    const b = pixels[i + 2];
+                    const brightness = (r + g + b) / 3;
+                    totalBrightness += brightness;
+                    pixelCount++;
+                }
+
+                const avgBrightness = totalBrightness / pixelCount;
+
+                // Simulate bilirubin level estimation from average brightness
+                const bilirubinLevel = estimateBilirubin(avgBrightness);
+
+                // Call the phototherapy calculation function
+                calculatePhototherapy(age, bilirubinLevel);
+            };
+
+            img.src = event.target.result;
+        };
+
+        reader.readAsDataURL(fileInput.files[0]);
+    }
+
+    // Simulate bilirubin estimation based on brightness
+    function estimateBilirubin(brightness) {
+        // Placeholder logic: lower brightness means higher bilirubin level
+        const maxBrightness = 255;
+        const minBilirubin = 5;
+        const maxBilirubin = 20;
+
+        // Inverse relationship: higher brightness -> lower bilirubin level
+        return ((maxBrightness - brightness) / maxBrightness) * (maxBilirubin - minBilirubin) + minBilirubin;
+    }
+
+    // Function to calculate phototherapy time based on age and estimated bilirubin level
+    function calculatePhototherapy(age, bilirubinLevel) {
+        const resultDiv = document.getElementById('result');
+        const resetBtn = document.querySelector('.reset-btn');
+        let phototherapyTime = 0;
+
+        // Age-based thresholds for phototherapy recommendation
+        if (bilirubinLevel > 12 && age < 7) {
+            phototherapyTime = (bilirubinLevel - 10) * 2; // Longer phototherapy time for babies less than 7 days
+        } else if (bilirubinLevel > 15 && age >= 7) {
+            phototherapyTime = (bilirubinLevel - 12) * 1.5; // Shorter phototherapy time for older babies
+        } else {
+            phototherapyTime = 0; // No phototherapy needed
+        }
+
+        // Reduce phototherapy time as the age increases
+        if (age >= 7 && age <= 14) {
+            phototherapyTime *= 0.85; // Reduce by 15% for babies 7-14 days
+        } else if (age > 14) {
+            phototherapyTime *= 0.75; // Reduce by 25% for babies older than 14 days
+        }
+
+        // Displaying the result
+        if (phototherapyTime > 0) {
+            resultDiv.innerHTML = `<strong>Recommendation:</strong> The baby needs ${phototherapyTime.toFixed(2)} hours of phototherapy. The estimated bilirubin level is ${bilirubinLevel.toFixed(2)} mg/dL.`;
+        } else {
+            resultDiv.innerHTML = `<strong>Recommendation:</strong> The baby does not require phototherapy. The estimated bilirubin level is ${bilirubinLevel.toFixed(2)} mg/dL.`;
+        }
+        resultDiv.style.display = "block";
+        resetBtn.style.display = "inline-block";
+    }
+
+    // Reset the form for a new image upload
+    function resetForm() {
+        document.getElementById('image-upload').value = "";
+        document.getElementById('age-input').value = "";
+        document.getElementById('result').style.display = "none";
+        document.querySelector('.reset-btn').style.display = "none";
+        const img = document.getElementById('uploaded-image');
+        img.src = "";
+        img.style.display = "none"; // Hide the uploaded image
+    }
+</script>
+
+</body>
+</html>
